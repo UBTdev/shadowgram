@@ -32,7 +32,7 @@ const atBottom = ref(true)
 
 function onScroll() {
   const el = list.value
-  const distance = el.scrollHeight - el.scrollTop - el.clientHeight // сколько пикселей до низа
+  const distance = el.scrollHeight - el.scrollTop - el.clientHeight // pixels left to the bottom
   atBottom.value = distance < 40
 }
 
@@ -46,15 +46,15 @@ function jumpToBottom() {
 
 // sender
 function send() {
-  const body = text.value.trim() // как username.value.trim() в LoginForm
-  if (!body) return // пустое или одни пробелы не отправляем
+  const body = text.value.trim() // same as username.value.trim() in LoginForm
+  if (!body) return // don't send empty or whitespace-only text
 
   atBottom.value = true
-  text.value = '' // поле очищаем сразу, сообщение уже видно в ленте
+  text.value = '' // clear the field right away, the message already shows in the timeline
   props.client.sendTextMessage(props.roomId, body).catch((e) => console.error('Не отправлено:', e))
 }
 
-onMounted(scrollToBottom) // открыли чат
+onMounted(scrollToBottom) // chat opened
 watch(
   messages,
   () => {
@@ -69,8 +69,19 @@ function readIfVisible() {
   if (atBottom.value && document.hasFocus()) markRead()
 }
 
-onMounted(readIfVisible) // открыли чат
-watch([messages, atBottom], readIfVisible) // новое сообщение или докрутил вниз
+onMounted(readIfVisible) // chat opened
+watch([messages, atBottom], readIfVisible) // a new message, or scrolled down to the bottom
+
+// msg send time
+
+function formatTime(time) {
+  if (!time) return
+  const date = new Date(time)
+  const hours = String(date.getHours()).padStart(2, '0')
+  const minutes = String(date.getMinutes()).padStart(2, '0')
+
+  return `${hours}:${minutes}`
+}
 </script>
 
 <template>
@@ -100,11 +111,12 @@ watch([messages, atBottom], readIfVisible) // новое сообщение ил
     <ul ref="list" @scroll="onScroll" class="flex flex-col gap-1 flex-1 overflow-y-auto p-4 bg-mist-900">
       <li class="flex" v-for="message in messages" :key="message.key">
         <div
-          class="max-w-[min(75%,30rem)] rounded-2xl px-3 py-2 break-words whitespace-pre-wrap"
+          class="max-w-[min(75%,30rem)] rounded-2xl px-3 py-2 break-words whitespace-pre-wrap relative pr-12"
           :class="{ 'max-lg:ml-auto bg-emerald-700': message.mine, 'bg-zinc-800': !message.mine }"
         >
           <div v-if="!message.mine" class="text-xs text-zinc-400">{{ message.senderName }}</div>
-          <div class="whitespace-pre-wrap">{{ message.body }} {{ message.time }}</div>
+          <div class="whitespace-pre-wrap">{{ message.body }}</div>
+          <span class="text-zinc-300 absolute bottom-2 right-3 text-xs">{{ formatTime(message.ts) }}</span>
         </div>
       </li>
     </ul>

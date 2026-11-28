@@ -10,7 +10,7 @@ const rooms = useRooms(props.client)
 
 const emit = defineEmits(['logout', 'select'])
 
-// Сегодня — время, раньше — дата, как в Telegram
+// Today: the time; earlier: the date, like in Telegram
 function formatTime(ts) {
   if (!ts || ts < 0) return ''
   const date = new Date(ts)
@@ -20,7 +20,7 @@ function formatTime(ts) {
     : date.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' })
 }
 
-// Первая буква названия для аватарки-заглушки
+// First letter of the name for the placeholder avatar
 function initial(name) {
   return (name || '?').trim().charAt(0).toUpperCase()
 }

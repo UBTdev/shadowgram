@@ -6,14 +6,14 @@ import {
   VerifierEvent,
 } from 'matrix-js-sdk/lib/crypto-api/index.js'
 
-// Подтверждение этого устройства с другого своего устройства (например, Element)
-// сравнением эмодзи. После подтверждения:
-//  - устройство подписано твоей кросс-подписью, собеседники ему доверяют;
-//  - старое устройство само пришлёт ключ бэкапа, и старая история расшифруется.
+// Verifying this device from another of your own devices (e.g. Element)
+// by comparing emoji. After verification:
+//  - the device is signed with your cross-signing key, so your contacts trust it;
+//  - the old device sends the backup key by itself, and the old history gets decrypted.
 export function useVerification(client) {
   const crypto = client.getCrypto()
 
-  // null — ещё не знаем, true/false — подтверждено ли это устройство
+  // null: not known yet; true/false: whether this device is verified
   const deviceVerified = ref(null)
   // idle | waiting | emoji | confirming | done | cancelled
   const state = ref('idle')
@@ -25,8 +25,8 @@ export function useVerification(client) {
   let verifierAttached = false
 
   async function refreshStatus() {
-    // Если у пользователя вообще нет кросс-подписи (он ни разу не входил в Element),
-    // подтверждать не с чем. Этот случай разберём позже, пока не показываем баннер
+    // If the user has no cross-signing at all (never logged in to Element),
+    // there's nothing to verify against. We'll handle this case later; for now no banner
     const hasCrossSigning = await crypto.userHasCrossSigningKeys()
     if (!hasCrossSigning) {
       deviceVerified.value = true
@@ -40,7 +40,7 @@ export function useVerification(client) {
     if (verifierAttached) return
     verifierAttached = true
 
-    // Обе стороны вычислили одинаковые эмодзи — показываем их пользователю
+    // Both sides computed the same emoji, so show them to the user
     verifier.on(VerifierEvent.ShowSas, (callbacks) => {
       sas = callbacks
       emojis.value = callbacks.sas.emoji ?? []
@@ -73,17 +73,17 @@ export function useVerification(client) {
         if (state.value !== 'done') state.value = 'cancelled'
         return
       }
-      // Другая сторона уже начала сравнение эмодзи
+      // The other side has already started the emoji comparison
       if (req.verifier) {
         attachVerifier(req.verifier)
         return
       }
-      // Обе стороны готовы — начинаем сравнение эмодзи сами
+      // Both sides are ready, so we start the emoji comparison ourselves
       if (req.phase === VerificationPhase.Ready && !verifierAttached) {
         try {
           attachVerifier(await req.startVerification('m.sas.v1'))
         } catch (e) {
-          // Если другая сторона успела начать одновременно с нами, берём её процесс
+          // If the other side started at the same moment, use its process
           if (req.verifier) attachVerifier(req.verifier)
           else {
             state.value = 'cancelled'
@@ -97,7 +97,7 @@ export function useVerification(client) {
     onChange()
   }
 
-  // Мы просим подтвердить это устройство: запрос придёт во все твои другие клиенты
+  // We ask to verify this device: the request goes to all your other clients
   async function start() {
     try {
       track(await crypto.requestOwnUserVerification())
@@ -107,7 +107,7 @@ export function useVerification(client) {
     }
   }
 
-  // Подтверждение начали с другого устройства (например, в Element: «Подтвердить сессию»)
+  // Verification was started from another device (e.g. in Element: "Verify session")
   async function onIncoming(req) {
     if (!req.isSelfVerification || state.value !== 'idle') return
     await req.accept()

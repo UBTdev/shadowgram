@@ -1,42 +1,42 @@
 import { ref, onMounted, onUnmounted } from 'vue'
 import { RoomEvent, MatrixEventEvent, EventStatus } from 'matrix-js-sdk'
 
-// Что показываем в ленте: обычные сообщения и зашифрованные (они либо ещё
-// расшифровываются, либо расшифровать не вышло). Правки (m.replace) отдельными
-// сообщениями не показываем: SDK сам подставляет новый текст в исходное сообщение
+// What the timeline shows: regular messages and encrypted ones (either still
+// decrypting or failed to decrypt). Edits (m.replace) are not shown as separate
+// messages: the SDK puts the new text into the original message itself
 function isShown(ev) {
   const type = ev.getType()
   return (type === 'm.room.message' || type === 'm.room.encrypted') && !ev.isRelation('m.replace')
 }
 
-// Вид сообщения и текст для него.
+// The kind of message and its text.
 // kind: text | notice | emote | file | redacted | decrypting | undecryptable
 function messageBody(ev) {
   if (ev.isRedacted()) return { kind: 'redacted', body: 'Сообщение удалено' }
   if (ev.isDecryptionFailure()) return { kind: 'undecryptable', body: '🔒 Не удалось расшифровать' }
   if (ev.getType() === 'm.room.encrypted') return { kind: 'decrypting', body: '🔒 Расшифровывается…' }
 
-  // Берём только body, простой текст. В formatted_body лежит HTML от собеседника:
-  // вставлять его через v-html без очистки нельзя, это прямой путь к XSS
+  // Take only body, plain text. formatted_body holds HTML from the other person:
+  // inserting it with v-html without sanitizing is a direct path to XSS
   const { msgtype, body } = ev.getContent()
   const text = typeof body === 'string' ? body : ''
   switch (msgtype) {
-    case 'm.notice': // сообщения ботов
+    case 'm.notice': // bot messages
       return { kind: 'notice', body: text }
-    case 'm.emote': // команда /me: «* Боб машет рукой»
+    case 'm.emote': // the /me command: "* Bob waves"
       return { kind: 'emote', body: text }
     case 'm.image':
     case 'm.video':
     case 'm.audio':
-    case 'm.file': // у файлов в body лежит имя файла
+    case 'm.file': // for files, body holds the file name
       return { kind: 'file', body: text }
     default:
       return { kind: 'text', body: text }
   }
 }
 
-// Статус твоего сообщения: sending | sent | failed.
-// ev.status === null значит, что событие уже на сервере
+// Status of your message: sending | sent | failed.
+// ev.status === null means the event is already on the server
 function sendStatus(ev) {
   switch (ev.status) {
     case null:
@@ -50,28 +50,28 @@ function sendStatus(ev) {
   }
 }
 
-// Одно событие SDK превращаем в простой объект для шаблона
+// Turns one SDK event into a plain object for the template
 function toMessage(ev, myId) {
   const sender = ev.getSender()
   const mine = sender === myId
   return {
-    // Ключ для v-for. У твоего ещё не отправленного сообщения ID временный,
-    // после отправки сервер выдаёт настоящий. txnId при этом не меняется,
-    // поэтому Vue не пересоздаёт пузырь. У чужих и старых сообщений txnId нет, берём ID
+    // Key for v-for. Your not-yet-sent message has a temporary ID;
+    // after sending, the server assigns the real one. The txnId stays the same,
+    // so Vue doesn't recreate the bubble. Other people's and older messages have no txnId, so use the ID
     key: ev.getTxnId() ?? ev.getId(),
     id: ev.getId(),
     sender,
     senderName: ev.sender?.name ?? sender,
     mine,
     ts: ev.getTs(),
-    ...messageBody(ev), // kind и body
-    edited: !!ev.replacingEvent(), // показать «изменено»
+    ...messageBody(ev), // kind and body
+    edited: !!ev.replacingEvent(), // to show "edited"
     status: mine ? sendStatus(ev) : null,
   }
 }
 
-// Снимок ленты: сообщения от старых к новым. Как и в useRooms, объекты SDK
-// в реактивное состояние Vue не кладём, только простые копии
+// Timeline snapshot: messages from oldest to newest. As in useRooms, SDK objects
+// don't go into Vue's reactive state, only plain copies
 function snapshot(client, room) {
   const myId = client.getUserId()
   return room
@@ -81,26 +81,26 @@ function snapshot(client, room) {
     .map((ev) => toMessage(ev, myId))
 }
 
-// Эти события испускает сама комната, поэтому фильтровать по комнате не нужно
+// These events are emitted by the room itself, so there's no need to filter by room
 const ROOM_EVENTS = [
-  RoomEvent.Timeline, // новое событие в ленте, в том числе твоё, ещё не отправленное
-  RoomEvent.TimelineReset, // лента начата заново: после долгого оффлайна сервер прислал разрыв
-  RoomEvent.LocalEchoUpdated, // твоё сообщение сменило статус: отправляется → отправлено или ошибка
-  RoomEvent.Redaction, // сообщение удалили
+  RoomEvent.Timeline, // a new event in the timeline, including your own not-yet-sent one
+  RoomEvent.TimelineReset, // the timeline restarted: after a long time offline the server sent a gap
+  RoomEvent.LocalEchoUpdated, // your message changed status: sending → sent or failed
+  RoomEvent.Redaction, // a message was deleted
 ]
 
-// А эти события приходят от клиента сразу по всем комнатам, свои отбираем по roomId
+// These come from the client for all rooms at once, so we pick ours by roomId
 const CLIENT_EVENTS = [
-  MatrixEventEvent.Decrypted, // сообщение расшифровалось, в том числе старое, из бэкапа
-  MatrixEventEvent.Replaced, // сообщение отредактировали
+  MatrixEventEvent.Decrypted, // a message was decrypted, including old ones from the backup
+  MatrixEventEvent.Replaced, // a message was edited
 ]
 
-// roomId внутри компонента не меняется: при выборе другого чата
-// ChatView пересоздаётся целиком (из-за :key в App.vue)
+// roomId never changes inside the component: picking another chat
+// recreates ChatView entirely (because of :key in App.vue)
 export function useTimeline(client, roomId) {
   const room = client.getRoom(roomId)
   const messages = ref(room ? snapshot(client, room) : [])
-  if (!room) return { messages, markRead: () => {} } // комнаты нет, например, ты из неё вышел
+  if (!room) return { messages, markRead: () => {} } // no such room, e.g. you left it
 
   const update = () => {
     messages.value = snapshot(client, room)
@@ -109,18 +109,18 @@ export function useTimeline(client, roomId) {
     if (ev.getRoomId() === roomId) update()
   }
 
-  // Отметить чат прочитанным до последнего события. Вызывать, когда пользователь
-  // действительно видит конец ленты. Сервер по этой отметке сбрасывает счётчик
-  // непрочитанного, а собеседник видит у своего сообщения двойную галочку
+  // Marks the chat as read up to the last event. Call it when the user
+  // actually sees the end of the timeline. The server uses this marker to reset the unread
+  // counter, and the other person sees a double check mark on their message
   function markRead() {
-    // Ищем с конца событие, которое уже на сервере. Твоё ещё не отправленное
-    // сообщение пропускаем: на него отметку поставить нельзя, SDK бросит ошибку
+    // Search from the end for an event that is already on the server. Your not-yet-sent
+    // message is skipped: a receipt can't be put on it, the SDK would throw
     const last = room
       .getLiveTimeline()
       .getEvents()
       .findLast((ev) => ev.status === null)
-    // Уже прочитано (в том числе в другом клиенте) — лишний запрос не шлём.
-    // SDK запоминает отметку сразу при отправке, так что повторный вызов сюда не дойдёт
+    // Already read (including in another client), so don't send an extra request.
+    // The SDK records the receipt as soon as it's sent, so a repeat call won't get this far
     if (!last || room.hasUserReadEvent(client.getUserId(), last.getId())) return
     client.sendReadReceipt(last).catch((e) => console.error('Не удалось отметить прочитанным:', e))
   }

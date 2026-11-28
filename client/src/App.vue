@@ -5,8 +5,8 @@ import LoginForm from './components/LoginForm.vue'
 import RoomList from './components/RoomList.vue'
 import ChatView from './components/ChatView.vue'
 
-// shallowRef, а не ref: иначе Vue обернёт весь клиент SDK в реактивные прокси,
-// это медленно и ломает внутреннюю логику SDK
+// shallowRef, not ref: otherwise Vue wraps the whole SDK client in reactive proxies,
+// which is slow and breaks the SDK's internal logic
 const client = shallowRef(null)
 const status = ref('loading') // loading | login | ready
 const error = ref('')
@@ -19,7 +19,7 @@ async function start(session) {
     client.value = await startClient(session)
     status.value = 'ready'
   } catch (e) {
-    // Токен больше не действует (например, сессию завершили из Element) — забываем её
+    // The token is no longer valid (e.g. the session was ended from Element), so forget it
     if (e.errcode === 'M_UNKNOWN_TOKEN') clearSession()
     error.value = `Не удалось подключиться: ${e.message}`
     status.value = 'login'
@@ -33,7 +33,7 @@ async function onLogout() {
   selectedRoomId.value = null
 }
 
-// При открытии страницы пробуем продолжить сохранённую сессию
+// On page load, try to resume the saved session
 onMounted(() => {
   const session = loadSession()
   if (session) start(session)

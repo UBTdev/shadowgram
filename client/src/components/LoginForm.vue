@@ -16,7 +16,7 @@ async function submit() {
     const session = await login(username.value.trim(), password.value)
     emit('logged-in', session)
   } catch (e) {
-    // M_FORBIDDEN — так сервер отвечает на неверный логин или пароль
+    // M_FORBIDDEN is what the server returns for a wrong username or password
     error.value = e.errcode === 'M_FORBIDDEN' ? 'Неверный логин или пароль' : `Ошибка входа: ${e.message}`
   } finally {
     loading.value = false

@@ -1,22 +1,22 @@
 import { ref, onMounted, onUnmounted } from 'vue'
 import { ClientEvent, RoomEvent, MatrixEventEvent, NotificationCountType } from 'matrix-js-sdk'
 
-// 1. Находит последнее сообщение в комнате. Возвращает само событие, не текст
+// 1. Finds the last message in the room. Returns the event itself, not the text
 function lastMessageEvent(room) {
   const events = room.getLiveTimeline().getEvents()
   for (let i = events.length - 1; i >= 0; i--) {
     const ev = events[i]
     if (ev.getType() === 'm.room.message' || ev.getType() === 'm.room.encrypted') return ev
   }
-  return null // сообщений в комнате нет
+  return null // no messages in the room
 }
 
-// 2. Делает из события текст для превью (твой код, только без цикла)
+// 2. Turns the event into the preview text
 function lastMessagePreview(client, room, ev) {
   if (!ev) return ''
-  // Нет ключа для расшифровки: устройство не подтверждено или ключ ещё не пришёл
+  // No key to decrypt it: the device isn't verified or the key hasn't arrived yet
   if (ev.isDecryptionFailure()) return '🔒 Не удалось расшифровать'
-  // Ещё расшифровывается
+  // Still decrypting
   if (ev.getType() === 'm.room.encrypted') return '🔒 …'
 
   const body = ev.getContent().body ?? ''
@@ -25,26 +25,26 @@ function lastMessagePreview(client, room, ev) {
   return name + ': ' + body
 }
 
-// 3. Статус твоего последнего сообщения: null (не твоё) | 'sent' | 'read'
+// 3. Status of your last message: null (not yours) | 'sent' | 'read'
 function messageStatus(client, room, ev) {
   const myId = client.getUserId()
   if (!ev || ev.getSender() !== myId) return null
 
-  // Все участники, кроме тебя
+  // All members except you
   const others = room.getJoinedMembers().filter((member) => member.userId !== myId)
-  // Прочитал ли хоть один из них
+  // Has at least one of them read it
   const someoneRead = others.some((member) => room.hasUserReadEvent(member.userId, ev.getId()))
   return someoneRead ? 'read' : 'sent'
 }
 
-// Снимок комнат простыми объектами. Сами объекты SDK в реактивное состояние
-// Vue не кладём: они большие и меняются сами по себе
+// Snapshot of the rooms as plain objects. The SDK objects themselves don't go into
+// Vue's reactive state: they are large and change on their own
 function snapshot(client) {
   return client
     .getRooms()
     .filter((room) => room.getMyMembership() === 'join')
     .map((room) => {
-      const ev = lastMessageEvent(room) // ищем ОДИН раз
+      const ev = lastMessageEvent(room) // look it up only ONCE
       return {
         id: room.roomId,
         name: room.name,
@@ -57,16 +57,16 @@ function snapshot(client) {
     .sort((a, b) => b.ts - a.ts)
 }
 
-// События, после которых список нужно пересобрать
+// Events after which the list has to be rebuilt
 const CLIENT_EVENTS = [
-  ClientEvent.Sync, // каждая синхронизация, заодно обновляет счётчики непрочитанного
-  ClientEvent.Room, // появилась новая комната
-  ClientEvent.DeleteRoom, // комната удалена из клиента
-  RoomEvent.Timeline, // новое сообщение, в том числе твоё собственное
-  RoomEvent.Name, // комнату переименовали
-  RoomEvent.MyMembership, // тебя пригласили, ты вошёл или вышел
-  RoomEvent.Receipt, // кто-то прочитал сообщения
-  MatrixEventEvent.Decrypted, // сообщение расшифровалось (в том числе старое, из бэкапа)
+  ClientEvent.Sync, // every sync; it also updates the unread counters
+  ClientEvent.Room, // a new room appeared
+  ClientEvent.DeleteRoom, // a room was removed from the client
+  RoomEvent.Timeline, // a new message, including your own
+  RoomEvent.Name, // a room was renamed
+  RoomEvent.MyMembership, // you were invited, joined or left
+  RoomEvent.Receipt, // someone read messages
+  MatrixEventEvent.Decrypted, // a message was decrypted (including old ones, from the backup)
 ]
 
 export function useRooms(client) {

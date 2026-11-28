@@ -1,12 +1,12 @@
 import { createClient, ClientEvent, SyncState } from 'matrix-js-sdk'
 
-// Адрес Synapse. На проде его задаст переменная окружения VITE_HOMESERVER_URL
+// Synapse URL. In production it comes from the VITE_HOMESERVER_URL environment variable
 export const HOMESERVER_URL = import.meta.env.VITE_HOMESERVER_URL ?? 'http://localhost:8008'
 
 const SESSION_KEY = 'shadowgram.session'
 
-// Вход по логину и паролю. Сервер возвращает токен доступа и ID устройства,
-// сохраняем их, чтобы после перезагрузки страницы не входить заново
+// Log in with username and password. The server returns an access token and a device ID;
+// we save them so that a page reload doesn't require logging in again
 export async function login(username, password) {
   const tempClient = createClient({ baseUrl: HOMESERVER_URL })
   const res = await tempClient.loginRequest({
@@ -34,20 +34,20 @@ export function clearSession() {
   localStorage.removeItem(SESSION_KEY)
 }
 
-// Создаёт клиент из сессии, включает шифрование и запускает синхронизацию.
-// Возвращает клиент, когда пришла первая синхронизация и список комнат готов
+// Creates a client from the session, enables encryption and starts syncing.
+// Resolves with the client once the first sync has arrived and the room list is ready
 export async function startClient(session) {
   const client = createClient({
     ...session,
-    // Подтверждать устройства будем сравнением эмодзи (SAS)
+    // Devices are verified by comparing emoji (SAS)
     verificationMethods: ['m.sas.v1'],
   })
 
-  // Включаем E2EE. Ключи этого устройства хранятся в IndexedDB браузера
-  // и никогда не уходят на сервер в открытом виде
+  // Enable E2EE. This device's keys are stored in the browser's IndexedDB
+  // and are never sent to the server unencrypted
   await client.initRustCrypto()
 
-  // Подписываемся заранее, чтобы не пропустить событие
+  // Subscribe in advance so we don't miss the event
   const firstSync = new Promise((resolve, reject) => {
     const onSync = (state, _prev, data) => {
       if (state === SyncState.Prepared) {
@@ -67,7 +67,7 @@ export async function startClient(session) {
   return client
 }
 
-// Выход: сервер удаляет токен и устройство, мы — сессию и ключи шифрования из браузера
+// Logout: the server deletes the token and the device; we delete the session and encryption keys from the browser
 export async function logout(client) {
   try {
     await client.logout(true)

@@ -9,7 +9,7 @@ const { deviceVerified, state, emojis, error, start, confirm, mismatch, close } 
 </script>
 
 <template>
-  <!-- Баннер: устройство не подтверждено -->
+  <!-- Banner: this device is not verified -->
   <div
     v-if="deviceVerified === false && state === 'idle'"
     class="border-b border-amber-900 bg-amber-950/60 px-4 py-3 text-sm"
@@ -20,7 +20,7 @@ const { deviceVerified, state, emojis, error, start, confirm, mismatch, close } 
     </button>
   </div>
 
-  <!-- Окно подтверждения -->
+  <!-- Verification dialog -->
   <div v-if="state !== 'idle'" class="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
     <div class="w-full max-w-md space-y-5 rounded-2xl bg-zinc-800 p-6 text-center shadow-xl">
       <template v-if="state === 'waiting'">
