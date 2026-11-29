@@ -18,7 +18,7 @@
 Vue 3, Vite, Tailwind CSS 4, matrix-js-sdk. Сервер: Synapse + PostgreSQL в Docker Compose.
 
 ## Запуск
-67
+успехов...
 
 
 
